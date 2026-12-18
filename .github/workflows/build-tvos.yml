@@ -1,0 +1,90 @@
+name: Build tvOS IPA
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: "Publish GitHub Release with IPA (recommended for atvloadly auto-update)"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          xcode-select -p
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Ensure tvOS platform
+        run: |
+          if ! xcrun simctl list runtimes | grep -qi "tvOS"; then
+            xcodebuild -downloadPlatform tvOS
+          fi
+
+      - name: Run SFTCore unit tests
+        working-directory: Packages/SFTCore
+        run: swift test
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned tvOS app
+        run: |
+          xcodebuild \
+            -project SwitchFrameTapTV.xcodeproj \
+            -scheme SwitchFrameTapTV \
+            -destination "generic/platform=tvOS" \
+            -sdk appletvos \
+            -configuration Release \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
+
+      - name: Package IPA
+        run: |
+          rm -rf build/Payload build/SwitchFrameTapTV-tvOS.ipa
+          mkdir -p build/Payload
+          cp -R build/DerivedData/Build/Products/Release-appletvos/SwitchFrameTapTV.app build/Payload/
+          (cd build && zip -r -y SwitchFrameTapTV-tvOS.ipa Payload)
+          ls -lh build/SwitchFrameTapTV-tvOS.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SwitchFrameTapTV-tvOS-ipa
+          path: build/SwitchFrameTapTV-tvOS.ipa
+
+      - name: Publish GitHub Release (on tag or manual trigger)
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.create_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v1.0.{0}', github.run_number) }}
+          name: SwitchFrameTapTV ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v1.0.{0}', github.run_number) }}
+          files: build/SwitchFrameTapTV-tvOS.ipa
+          generate_release_notes: true
