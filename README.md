@@ -1,5 +1,7 @@
 # Switch Frame Tap for Apple TV (tvOS)
 
+[简体中文](README.md) | [English](README.en.md)
+
 适用于 Apple TV（tvOS 16+）的原生客户端，用于无线接收 **Nintendo Switch / Switch Lite** 上 [`TomasUribe/switch-frame-tap`](https://github.com/TomasUribe/switch-frame-tap) 的低延迟游戏画面与声音（SFTR v2 协议，最高 1080p60）。
 
 - **硬件解码渲染**：`AVSampleBufferDisplayLayer` + VideoToolbox H.264 硬解，主时钟对齐时间戳；支持丢包 / 切分辨率 / 解码异常自动向 Switch 请求关键帧（`SFTK`）并恢复。
